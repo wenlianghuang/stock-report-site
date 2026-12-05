@@ -310,6 +310,25 @@ export async function upsertHoldingForUserStock(input: {
   return rowToHolding(data as HoldingRow);
 }
 
+export async function deleteHoldingForUserStock(
+  userId: string,
+  stockId: string,
+): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("holdings")
+    .delete()
+    .eq("user_id", userId)
+    .eq("stock_id", stockId)
+    .select("id");
+
+  if (error) {
+    throw new Error(error.message || "無法刪除持股資料");
+  }
+
+  return (data?.length ?? 0) > 0;
+}
+
 export async function createPortfolio(input: {
   userId: string;
   agentJobId: string;

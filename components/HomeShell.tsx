@@ -11,11 +11,19 @@ import { TwMarketCloseDashboard } from "@/components/TwMarketCloseDashboard";
 import { ThemeWorkspace } from "@/components/ThemeWorkspace";
 import { UsStockDashboard } from "@/components/UsStockDashboard";
 import { PaperTradingDashboard } from "@/components/PaperTradingDashboard";
+import { TwHoldingsDashboard } from "@/components/TwHoldingsDashboard";
 import { canonicalThemeSearch, readThemeNav, type ThemeLens } from "@/lib/theme-nav";
 import { parseDailyBrief, type DailyBrief } from "@/lib/daily-brief";
 
 type MarketTab = "tw" | "us";
-type TwView = "chip" | "portfolio" | "theme" | "weekly" | "daily" | "paper";
+type TwView =
+  | "chip"
+  | "holdings"
+  | "portfolio"
+  | "theme"
+  | "weekly"
+  | "daily"
+  | "paper";
 
 function tabClass(active: boolean): string {
   return active
@@ -24,6 +32,7 @@ function tabClass(active: boolean): string {
 }
 
 function parseTwView(raw: string | null): TwView {
+  if (raw === "holdings") return "holdings";
   if (raw === "portfolio") return "portfolio";
   if (raw === "weekly") return "weekly";
   if (raw === "daily") return "daily";
@@ -116,6 +125,7 @@ export function HomeShell() {
   const wide =
     market === "tw" &&
     (twView === "theme" ||
+      twView === "holdings" ||
       twView === "portfolio" ||
       twView === "weekly" ||
       twView === "daily" ||
@@ -174,6 +184,13 @@ export function HomeShell() {
                 className={`rounded-lg px-4 py-2 text-sm font-medium transition ${tabClass(twView === "chip")}`}
               >
                 台股籌碼報告
+              </button>
+              <button
+                type="button"
+                onClick={() => selectTwView("holdings")}
+                className={`rounded-lg px-4 py-2 text-sm font-medium transition ${tabClass(twView === "holdings")}`}
+              >
+                我的持股
               </button>
               <button
                 type="button"
@@ -261,6 +278,8 @@ export function HomeShell() {
       >
         {market === "us" ? (
           <UsStockDashboard />
+        ) : twView === "holdings" ? (
+          <TwHoldingsDashboard />
         ) : twView === "portfolio" ? (
           <TwPortfolioDashboard />
         ) : twView === "theme" ? (

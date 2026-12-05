@@ -114,6 +114,11 @@ create policy "Users update own holdings"
   on public.holdings for update
   using (auth.uid() = user_id);
 
+drop policy if exists "Users delete own holdings" on public.holdings;
+create policy "Users delete own holdings"
+  on public.holdings for delete
+  using (auth.uid() = user_id);
+
 create or replace function public.set_holdings_updated_at()
 returns trigger
 language plpgsql

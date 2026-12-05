@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { findHoldingForUserStock, upsertHoldingForUserStock } from "@/lib/db";
+import {
+  deleteHoldingForUserStock,
+  findHoldingForUserStock,
+  upsertHoldingForUserStock,
+} from "@/lib/db";
 import { isValidAvgCost, isValidShareCount, isValidStockId } from "@/lib/validate";
 import { blendHoldingLegs } from "@/lib/holding-legs";
 import { requireUser } from "@/lib/auth";
@@ -97,6 +101,30 @@ export async function POST(request: Request) {
     return NextResponse.json({ holding });
   } catch (error) {
     const message = error instanceof Error ? error.message : "無法儲存持股資料";
+    return NextResponse.json({ error: message }, { status: 502 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  const user = await requireUser();
+  if (!user) {
+    return NextResponse.json({ error: "未登入" }, { status: 401 });
+  }
+
+  const url = new URL(request.url);
+  const stockId = url.searchParams.get("stockId")?.trim() ?? "";
+  if (!isValidStockId(stockId)) {
+    return NextResponse.json({ error: "請輸入 4～6 碼台股代號" }, { status: 400 });
+  }
+
+  try {
+    const deleted = await deleteHoldingForUserStock(user.id, stockId);
+    if (!deleted) {
+      return NextResponse.json({ error: "找不到該持股" }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true, stockId });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "無法刪除持股資料";
     return NextResponse.json({ error: message }, { status: 502 });
   }
 }

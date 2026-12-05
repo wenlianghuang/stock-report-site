@@ -15,6 +15,11 @@ export async function GET() {
       shareCount: holding.shareCount,
       avgCost: holding.avgCost,
       usesMargin: holding.usesMargin,
+      cashShareCount: holding.cashShareCount,
+      cashAvgCost: holding.cashAvgCost,
+      marginShareCount: holding.marginShareCount,
+      marginAvgCost: holding.marginAvgCost,
+      updatedAt: holding.updatedAt,
     })),
   });
 }
