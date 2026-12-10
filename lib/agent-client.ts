@@ -7,6 +7,7 @@ import type {
   ConceptNewsReport,
   ConceptNewsReportMeta,
   ConceptNewsTheme,
+  HoldingsBriefingJob,
   MarketCloseJob,
   MarketDailyChatHistoryItem,
   MarketDailyJob,
@@ -1715,5 +1716,97 @@ export async function getMarketCloseJob(jobId: string): Promise<MarketCloseJob> 
   }
   const payload = (await response.json()) as { job: MarketCloseJob };
   return payload.job;
+}
+
+export type HoldingsBriefingHoldingInput = {
+  stockId: string;
+  shareCount?: number;
+  avgCost?: number;
+  usesMargin?: boolean;
+  cashShareCount?: number;
+  cashAvgCost?: number;
+  marginShareCount?: number;
+  marginAvgCost?: number;
+};
+
+function mapHoldingsBriefingJob(raw: Record<string, unknown>): HoldingsBriefingJob {
+  return {
+    id: String(raw.id ?? ""),
+    status: String(raw.status ?? ""),
+    trade_date: (raw.trade_date as string | null | undefined) ?? null,
+    bias_hint: (raw.bias_hint as string | null | undefined) ?? null,
+    subject: (raw.subject as string | null | undefined) ?? null,
+    markdown: (raw.markdown as string | null | undefined) ?? null,
+    md_path: (raw.md_path as string | null | undefined) ?? null,
+    rank: (raw.rank as HoldingsBriefingJob["rank"]) ?? null,
+    stock_errors:
+      (raw.stock_errors as HoldingsBriefingJob["stock_errors"]) ?? undefined,
+    progress: (raw.progress as string | null | undefined) ?? null,
+    error: (raw.error as string | null | undefined) ?? null,
+    created_at: raw.created_at as string | undefined,
+    updated_at: raw.updated_at as string | undefined,
+  };
+}
+
+export async function createHoldingsBriefingJob(input: {
+  holdings: HoldingsBriefingHoldingInput[];
+  tradeDate?: string;
+  force?: boolean;
+  skipAgy?: boolean;
+}): Promise<HoldingsBriefingJob> {
+  const response = await fetch(`${baseUrl()}/holdings-briefing/jobs`, {
+    method: "POST",
+    headers: agentHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      trade_date: input.tradeDate,
+      force: Boolean(input.force),
+      skip_pdf: true,
+      skip_agy: Boolean(input.skipAgy),
+      holdings: input.holdings.map((item) => ({
+        stock_id: item.stockId,
+        share_count: item.shareCount,
+        avg_cost: item.avgCost,
+        uses_margin: Boolean(item.usesMargin),
+        cash_share_count: item.cashShareCount,
+        cash_avg_cost: item.cashAvgCost,
+        margin_share_count: item.marginShareCount,
+        margin_avg_cost: item.marginAvgCost,
+      })),
+    }),
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const data = (await response.json()) as { detail?: string };
+      detail = data.detail ?? "";
+    } catch {
+      detail = await response.text();
+    }
+    throw new Error(detail || `Agent API error ${response.status}`);
+  }
+  const payload = (await response.json()) as { job: Record<string, unknown> };
+  return mapHoldingsBriefingJob(payload.job);
+}
+
+export async function getHoldingsBriefingJob(
+  jobId: string,
+): Promise<HoldingsBriefingJob> {
+  const response = await fetch(
+    `${baseUrl()}/holdings-briefing/jobs/${encodeURIComponent(jobId)}`,
+    { headers: agentHeaders(), cache: "no-store" },
+  );
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const data = (await response.json()) as { detail?: string };
+      detail = data.detail ?? "";
+    } catch {
+      detail = await response.text();
+    }
+    throw new Error(detail || `Agent API error ${response.status}`);
+  }
+  const payload = (await response.json()) as { job: Record<string, unknown> };
+  return mapHoldingsBriefingJob(payload.job);
 }
 

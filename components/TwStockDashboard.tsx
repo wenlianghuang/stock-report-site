@@ -10,6 +10,7 @@ import {
   formatMarginQuantity,
   sharesToLots,
 } from "@/lib/holding-legs";
+import { isHoldingsBriefingReport } from "@/lib/holdings-briefing";
 
 const CHIP_READY_MINUTES = 21 * 60 + 30;
 const MAX_STOCK_SLOTS = 20;
@@ -164,6 +165,15 @@ function reportDateKey(report: ReportRecord): string {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
+function sortDayReports(reports: ReportRecord[]): ReportRecord[] {
+  return [...reports].sort((a, b) => {
+    const aBrief = isHoldingsBriefingReport(a) ? 0 : 1;
+    const bBrief = isHoldingsBriefingReport(b) ? 0 : 1;
+    if (aBrief !== bBrief) return aBrief - bBrief;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+}
+
 function groupReportsByDate(reports: ReportRecord[]): ReportGroup[] {
   const byDate = new Map<string, ReportRecord[]>();
   for (const report of reports) {
@@ -202,7 +212,7 @@ function groupReportsByDate(reports: ReportRecord[]): ReportGroup[] {
             .map(([day, reports]) => ({
               day,
               date: `${year}-${month}-${day}`,
-              reports,
+              reports: sortDayReports(reports),
             })),
         })),
     }));
@@ -225,6 +235,7 @@ export function TwStockDashboard() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [analyzingHoldings, setAnalyzingHoldings] = useState(false);
+  const [analyzingBriefing, setAnalyzingBriefing] = useState(false);
   const [sendingDate, setSendingDate] = useState<string | null>(null);
   const [sentNotice, setSentNotice] = useState<string>("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -751,6 +762,40 @@ export function TwStockDashboard() {
     }
   }
 
+  async function runHoldingsBriefing(options?: { force?: boolean }) {
+    setError("");
+    setSentNotice("");
+    setAnalyzingBriefing(true);
+    try {
+      const response = await fetch("/api/holdings-briefing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(tradeDate ? { tradeDate } : {}),
+          force: Boolean(options?.force),
+        }),
+      });
+      const payload = (await response.json()) as {
+        error?: string;
+        report?: ReportRecord;
+        truncated?: boolean;
+      };
+      if (!response.ok || !payload.report) {
+        setError(payload.error ?? "無法啟動今日持股盤點");
+        return;
+      }
+      revealCreatedReports([payload.report]);
+      const capNote = payload.truncated ? "（持股超過上限時只取最近更新的 20 檔）" : "";
+      setSentNotice(
+        `已開始「今日持股盤點」${capNote}。完成後會出現在下方當日資料夾，可點「查看」。`,
+      );
+    } catch {
+      setError("網路錯誤，請稍後再試");
+    } finally {
+      setAnalyzingBriefing(false);
+    }
+  }
+
   async function onDelete(report: ReportRecord) {
     const label = report.tradeDate
       ? `${report.stockId}（${report.tradeDate}）`
@@ -1010,23 +1055,31 @@ export function TwStockDashboard() {
               />
               <button
                 type="submit"
-                disabled={loading || analyzingHoldings}
+                disabled={loading || analyzingHoldings || analyzingBriefing}
                 className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
               >
                 {loading ? "建立中…" : "開始分析"}
               </button>
               <button
                 type="button"
-                disabled={loading || analyzingHoldings}
+                disabled={loading || analyzingHoldings || analyzingBriefing}
                 onClick={() => void analyzeAllHoldings()}
                 className="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-900 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:hover:bg-zinc-900"
               >
                 {analyzingHoldings ? "送出持股中…" : "分析全部持股"}
               </button>
+              <button
+                type="button"
+                disabled={loading || analyzingHoldings || analyzingBriefing}
+                onClick={() => void runHoldingsBriefing()}
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-600 disabled:opacity-60 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+              >
+                {analyzingBriefing ? "盤點啟動中…" : "今日持股盤點"}
+              </button>
             </div>
           </div>
           <p className="text-xs text-zinc-500">
-            交易日期已依證交所開休市日期表自動帶入，並以加權指數成交確認臨時休市（21:30 前用前一交易日、之後用當日；休市日順延至最近交易日），可自行調整；清空則由系統使用最近交易日。有持股時請為每一檔至少填現股（股）或融資（張，1 張＝1000 股）一組；可同時填兩組，系統會分開分析並給綜合結論。已儲存的持股會依股號自動帶入。「分析全部持股」會把已存、且有均價與股數的標的各開一份報告（含部位），一次最多 20 檔。多檔分析請用上方「分析檔數」決定要展開幾個輸入框（1～{MAX_STOCK_SLOTS} 檔），含融資也可一次送出並行。
+            交易日期已依證交所開休市日期表自動帶入，並以加權指數成交確認臨時休市（21:30 前用前一交易日、之後用當日；休市日順延至最近交易日），可自行調整；清空則由系統使用最近交易日。有持股時請為每一檔至少填現股（股）或融資（張，1 張＝1000 股）一組；可同時填兩組，系統會分開分析並給綜合結論。已儲存的持股會依股號自動帶入。「分析全部持股」會把已存、且有均價與股數的標的各開一份報告（含部位），一次最多 20 檔。「今日持股盤點」會平行處理持股、對照大盤／那指／費半後產出相對處置總報告，並放進下方當日資料夾。多檔分析請用上方「分析檔數」決定要展開幾個輸入框（1～{MAX_STOCK_SLOTS} 檔），含融資也可一次送出並行。
           </p>
         </form>
         {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
@@ -1177,24 +1230,35 @@ export function TwStockDashboard() {
                                               >
                                                 <div>
                                                   <p className="font-medium">
-                                                    {report.stockName
-                                                      ? `${report.stockId} — ${report.stockName}`
-                                                      : report.stockId}
-                                                    {report.isHolding && report.shareCount ? (
-                                                      <span className="ml-2 text-sm font-normal text-zinc-500">
-                                                        持股{" "}
-                                                        {report.shareCount.toLocaleString("zh-TW")}{" "}
-                                                        股
-                                                        {report.cashShareCount
-                                                          ? ` · 現股 ${report.cashShareCount.toLocaleString("zh-TW")} 股`
-                                                          : ""}
-                                                        {report.marginShareCount
-                                                          ? ` · 融資 ${formatMarginQuantity(report.marginShareCount)}`
-                                                          : report.usesMargin
-                                                            ? " · 融資"
-                                                            : ""}
-                                                      </span>
-                                                    ) : null}
+                                                    {isHoldingsBriefingReport(report) ? (
+                                                      <>
+                                                        {report.stockName || "持股盤點"}
+                                                        <span className="ml-2 rounded-md bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+                                                          組合盤點
+                                                        </span>
+                                                      </>
+                                                    ) : (
+                                                      <>
+                                                        {report.stockName
+                                                          ? `${report.stockId} — ${report.stockName}`
+                                                          : report.stockId}
+                                                        {report.isHolding && report.shareCount ? (
+                                                          <span className="ml-2 text-sm font-normal text-zinc-500">
+                                                            持股{" "}
+                                                            {report.shareCount.toLocaleString("zh-TW")}{" "}
+                                                            股
+                                                            {report.cashShareCount
+                                                              ? ` · 現股 ${report.cashShareCount.toLocaleString("zh-TW")} 股`
+                                                              : ""}
+                                                            {report.marginShareCount
+                                                              ? ` · 融資 ${formatMarginQuantity(report.marginShareCount)}`
+                                                              : report.usesMargin
+                                                                ? " · 融資"
+                                                                : ""}
+                                                          </span>
+                                                        ) : null}
+                                                      </>
+                                                    )}
                                                     {report.tradeDate ? (
                                                       <span className="ml-2 text-sm font-normal text-zinc-500">
                                                         {report.tradeDate}

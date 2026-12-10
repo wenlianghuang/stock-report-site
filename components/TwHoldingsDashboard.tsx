@@ -307,7 +307,7 @@ export function TwHoldingsDashboard() {
           <div>
             <h2 className="text-lg font-semibold">我的持股</h2>
             <p className="mt-1 text-sm text-zinc-500">
-              維護帳號內剩餘股數與均價。賣出一部分就改數字；賣光可清空欄位儲存或直接移除。籌碼報告勾選「有持股」時會自動帶入這裡的資料。
+              維護帳號內剩餘股數與均價。賣出一部分就改數字；賣光可清空欄位儲存或直接移除。籌碼報告勾選「有持股」時會自動帶入這裡的資料。組合盤點請到「台股籌碼報告」按「今日持股盤點」。
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

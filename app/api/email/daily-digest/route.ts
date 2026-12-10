@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { createDailyDigest } from "@/lib/agent-client";
 import { listDoneReportsForUserByTradeDate } from "@/lib/db";
+import { isHoldingsBriefingReport } from "@/lib/holdings-briefing";
 import { isValidTradeDate } from "@/lib/validate";
 import { markdownToEmailHtml, sendEmail } from "@/lib/email";
 
@@ -27,7 +28,10 @@ export async function POST(request: Request) {
 
   // Ensure content exists (API polling should have persisted markdown already).
   const items = reports
-    .filter((report) => Boolean(report.markdown))
+    .filter(
+      (report) =>
+        Boolean(report.markdown) && !isHoldingsBriefingReport(report),
+    )
     .map((report) => ({
       stockId: report.stockId,
       stockName: report.stockName,

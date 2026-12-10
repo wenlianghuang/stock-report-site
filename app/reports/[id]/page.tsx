@@ -15,6 +15,7 @@ import {
 } from "@/components/ReportStatusBadge";
 import type { ReportRecord, ReportStatus } from "@/lib/types";
 import { formatMarginQuantity } from "@/lib/holding-legs";
+import { isHoldingsBriefingReport } from "@/lib/holdings-briefing";
 
 type ReportTab =
   | "summary"
@@ -96,13 +97,18 @@ export default function ReportPage() {
       return;
     }
     queueMicrotask(() => {
+      if (isHoldingsBriefingReport(payload.report)) {
+        setActiveTab("market");
+        return;
+      }
       setActiveTab(payload.report.isHolding ? "position" : "chart");
     });
   }, [payload?.report, tabPinned]);
 
   const report = payload?.report;
   const status = report?.status;
-  const hasPositionReport = Boolean(report?.isHolding);
+  const isBriefing = isHoldingsBriefingReport(report);
+  const hasPositionReport = Boolean(report?.isHolding) && !isBriefing;
   const hasChartData = Boolean(report?.factsJson && report?.historyJson?.length);
   const hasSummary = Boolean(report?.summaryJson?.market);
   const hasDataTables = Boolean(
@@ -294,23 +300,27 @@ export default function ReportPage() {
           </Link>
           <h1 className="mt-2 text-2xl font-semibold">
             {report
-              ? (() => {
-                  const base = `台股 ${
-                    report.stockName
-                      ? `${report.stockId} — ${report.stockName}`
-                      : report.stockId
-                  }${report.tradeDate ? ` · ${report.tradeDate}` : ""}`;
-                  if (!report.isHolding || !report.shareCount) return base;
-                  const cash = report.cashShareCount
-                    ? ` · 現股 ${report.cashShareCount.toLocaleString("zh-TW")} 股`
-                    : "";
-                  const margin = report.marginShareCount
-                    ? ` · 融資 ${formatMarginQuantity(report.marginShareCount)}`
-                    : report.usesMargin
-                      ? " · 融資"
+              ? isBriefing
+                ? `${report.stockName || "持股盤點"}${
+                    report.tradeDate ? ` · ${report.tradeDate}` : ""
+                  }`
+                : (() => {
+                    const base = `台股 ${
+                      report.stockName
+                        ? `${report.stockId} — ${report.stockName}`
+                        : report.stockId
+                    }${report.tradeDate ? ` · ${report.tradeDate}` : ""}`;
+                    if (!report.isHolding || !report.shareCount) return base;
+                    const cash = report.cashShareCount
+                      ? ` · 現股 ${report.cashShareCount.toLocaleString("zh-TW")} 股`
                       : "";
-                  return `${base} · 持股 ${report.shareCount.toLocaleString("zh-TW")} 股${cash}${margin}`;
-                })()
+                    const margin = report.marginShareCount
+                      ? ` · 融資 ${formatMarginQuantity(report.marginShareCount)}`
+                      : report.usesMargin
+                        ? " · 融資"
+                        : "";
+                    return `${base} · 持股 ${report.shareCount.toLocaleString("zh-TW")} 股${cash}${margin}`;
+                  })()
               : "載入中…"}
           </h1>
         </div>
@@ -356,61 +366,78 @@ export default function ReportPage() {
 
       {showContentPanel ? (
         <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-          <div className="mb-4 flex flex-wrap gap-2 border-b border-zinc-200 pb-3 dark:border-zinc-800">
-            <button
-              type="button"
-              onClick={() => selectTab("summary")}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tabClass(activeTab === "summary")}`}
-            >
-              視覺摘要
-            </button>
-            <button
-              type="button"
-              onClick={() => selectTab("data")}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tabClass(activeTab === "data")}`}
-            >
-              數據
-            </button>
-            <button
-              type="button"
-              onClick={() => selectTab("chart")}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tabClass(activeTab === "chart")}`}
-            >
-              圖表
-            </button>
-            <button
-              type="button"
-              onClick={() => selectTab("concepts")}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tabClass(activeTab === "concepts")}`}
-            >
-              概念股
-            </button>
-            <button
-              type="button"
-              onClick={() => selectTab("market")}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tabClass(activeTab === "market")}`}
-            >
-              市場報告
-            </button>
-            {hasPositionReport ? (
-              <button
-                type="button"
-                onClick={() => selectTab("position")}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tabClass(activeTab === "position")}`}
-              >
-                部位報告
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => selectTab("chat")}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium flex items-center gap-1.5 ${tabClass(activeTab === "chat")}`}
-            >
-              <span>💬</span>
-              <span>報告提問</span>
-            </button>
-          </div>
-          {renderTabContent()}
+          {isBriefing ? (
+            <>
+              <h2 className="mb-4 text-base font-semibold">持股盤點報告</h2>
+              {marketMarkdown ? (
+                <MarkdownReport markdown={marketMarkdown} />
+              ) : (
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                  {status === "done"
+                    ? "盤點內容尚未寫入。"
+                    : "持股盤點產生中…"}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="mb-4 flex flex-wrap gap-2 border-b border-zinc-200 pb-3 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => selectTab("summary")}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tabClass(activeTab === "summary")}`}
+                >
+                  視覺摘要
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectTab("data")}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tabClass(activeTab === "data")}`}
+                >
+                  數據
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectTab("chart")}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tabClass(activeTab === "chart")}`}
+                >
+                  圖表
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectTab("concepts")}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tabClass(activeTab === "concepts")}`}
+                >
+                  概念股
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectTab("market")}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tabClass(activeTab === "market")}`}
+                >
+                  市場報告
+                </button>
+                {hasPositionReport ? (
+                  <button
+                    type="button"
+                    onClick={() => selectTab("position")}
+                    className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tabClass(activeTab === "position")}`}
+                  >
+                    部位報告
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => selectTab("chat")}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium flex items-center gap-1.5 ${tabClass(activeTab === "chat")}`}
+                >
+                  <span>💬</span>
+                  <span>報告提問</span>
+                </button>
+              </div>
+              {renderTabContent()}
+            </>
+          )}
         </div>
       ) : null}
 

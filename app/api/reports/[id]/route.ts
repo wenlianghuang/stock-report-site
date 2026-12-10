@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { deleteReport, findReportById, updateReport } from "@/lib/db";
 import { isValidReportStatus } from "@/lib/validate";
 import { requireUser } from "@/lib/auth";
-import { getAgentJob } from "@/lib/agent-client";
+import { getAgentJob, getHoldingsBriefingJob } from "@/lib/agent-client";
+import {
+  HOLDINGS_BRIEFING_STOCK_NAME,
+  isHoldingsBriefingReport,
+} from "@/lib/holdings-briefing";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -18,6 +22,60 @@ export async function GET(_request: Request, context: RouteContext) {
   const report = await findReportById(id);
   if (!report || report.userId !== user.id) {
     return NextResponse.json({ error: "找不到報告" }, { status: 404 });
+  }
+
+  if (isHoldingsBriefingReport(report)) {
+    const canReturnCached =
+      report.status === "done" && Boolean(report.markdown);
+    if (canReturnCached) {
+      return NextResponse.json({
+        report,
+        markdown: report.markdown,
+        positionMarkdown: null,
+        agentJob: null,
+      });
+    }
+
+    try {
+      const job = await getHoldingsBriefingJob(report.agentJobId);
+      const patch: Parameters<typeof updateReport>[1] = {
+        stockName: HOLDINGS_BRIEFING_STOCK_NAME,
+      };
+      if (isValidReportStatus(job.status)) {
+        patch.status = job.status;
+      }
+      if (job.trade_date) {
+        patch.tradeDate = job.trade_date;
+      }
+      if (job.error) {
+        patch.error = job.error;
+      }
+      if (job.markdown) {
+        patch.markdown = job.markdown;
+      }
+
+      await updateReport(report.id, patch);
+      const refreshed = await findReportById(id);
+      return NextResponse.json({
+        report: refreshed,
+        markdown: job.markdown ?? refreshed?.markdown ?? null,
+        positionMarkdown: null,
+        agentJob: null,
+        holdingsBriefingJob: job,
+      });
+    } catch (error) {
+      if (report.status === "done" && report.markdown) {
+        return NextResponse.json({
+          report,
+          markdown: report.markdown,
+          positionMarkdown: null,
+          agentJob: null,
+        });
+      }
+      const message =
+        error instanceof Error ? error.message : "無法取得持股盤點狀態";
+      return NextResponse.json({ error: message }, { status: 502 });
+    }
   }
 
   const canReturnCached =

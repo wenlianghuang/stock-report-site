@@ -1082,6 +1082,46 @@ export type ConceptNewsAnswer = {
   event_ids: string[];
 };
 
+export type HoldingsBriefingRankRow = {
+  stock_id: string;
+  stock_name: string;
+  rank: number;
+  score: number;
+  disposition: string;
+  position_bias: string;
+  pnl_bucket: string;
+  margin_pressure_zone: string;
+  primary_action: string;
+  veto?: boolean;
+  veto_reasons?: string[];
+  notes?: string[];
+  unrealized_pnl_pct?: number | null;
+};
+
+export type HoldingsBriefingRank = {
+  trade_date: string;
+  bias_hint: string;
+  bias_hint_zh?: string;
+  market_notes?: string[];
+  rows: HoldingsBriefingRankRow[];
+};
+
+export type HoldingsBriefingJob = {
+  id: string;
+  status: string;
+  trade_date?: string | null;
+  bias_hint?: string | null;
+  subject?: string | null;
+  markdown?: string | null;
+  md_path?: string | null;
+  rank?: HoldingsBriefingRank | null;
+  stock_errors?: Array<{ stock_id: string; error: string }>;
+  progress?: string | null;
+  error?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
 export function rowToMarketDaily(row: MarketDailyRow): MarketDailyRecord {
   return {
     id: row.id,

@@ -164,6 +164,13 @@ function renderSourceBadge(source?: string) {
       </span>
     );
   }
+  if (source === "report_rag") {
+    return (
+      <span className="inline-flex items-center rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-medium text-violet-700 ring-1 ring-violet-600/20 dark:bg-violet-950/40 dark:text-violet-300 dark:ring-violet-500/30">
+        跨日檢索
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-medium text-purple-700 ring-1 ring-purple-600/20 dark:bg-purple-950/40 dark:text-purple-300 dark:ring-purple-500/30">
       口語整理
